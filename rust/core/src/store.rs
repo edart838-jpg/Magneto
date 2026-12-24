@@ -38,7 +38,8 @@ CREATE TRIGGER turns_removed AFTER DELETE ON turns BEGIN
   INSERT INTO turns_fts(turns_fts, rowid, text) VALUES ('delete', old.id, old.text); END;
 PRAGMA user_version = 1;";
 
-/// États enregistrés : `recording` (en cours ou interrompu), `processing`, `ready`.
+/// États enregistrés : `recording` (en cours ou interrompu), `processing`,
+/// `refine` (seconde passe en attente), `error`, `broken`, `ready`.
 #[derive(Clone, Debug, Serialize)]
 pub struct Recording {
     pub id: String,

@@ -49,6 +49,9 @@ fn transcribe(wav: &Path, models: &Path, language: &str, format: &str) -> Result
     let engine = Engine::open(&dir)?;
     let t0 = Instant::now();
     engine.models().load(models, language, true)?;
+    // MAGNETO_PRECIS=<dossier du modèle Parakeet> ajoute la seconde passe.
+    let precise = std::env::var_os("MAGNETO_PRECIS");
+    engine.set_two_passes(precise.is_some());
     let loaded = t0.elapsed();
     engine.start(&Options {
         id: "essai".into(),
@@ -70,6 +73,22 @@ fn transcribe(wav: &Path, models: &Path, language: &str, format: &str) -> Result
         bail!(e);
     }
     let seconds = pcm.len() as f32 / rate as f32;
+    if let Some(dir) = precise {
+        // Comme l'app : on rend la mémoire du direct avant de charger le gros modèle.
+        while !engine.release_models() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let t2 = Instant::now();
+        engine.models().load_precise(Path::new(&dir))?;
+        let load = t2.elapsed().as_secs_f32();
+        engine.refine(&id)?;
+        while !engine.progress().is_empty() {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let pass = t2.elapsed().as_secs_f32() - load;
+        anyhow::ensure!(engine.store().recording(&id)?.status == "ready", "la seconde passe a échoué");
+        eprintln!("seconde passe : chargement {load:.2} s · texte {pass:.2} s ({:.3}x)", pass / seconds);
+    }
     println!("{}", export::render(&engine.store().detail(&id)?, format)?);
     let text = text_done.unwrap_or(all);
     eprintln!(

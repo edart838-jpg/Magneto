@@ -1,8 +1,8 @@
 //! Modèles en mémoire. L'enregistrement n'attend jamais leur chargement.
 
-use crate::{asr, voices::Voices};
+use crate::{asr, precise, voices::Voices};
 use anyhow::{bail, Result};
-use sherpa_onnx::OnlineRecognizer;
+use sherpa_onnx::{OfflineRecognizer, OnlineRecognizer};
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
@@ -11,6 +11,7 @@ use std::time::Duration;
 struct Slot {
     asr: Option<(String, Arc<OnlineRecognizer>)>,
     voices: Option<Arc<Voices>>,
+    precise: Option<Arc<OfflineRecognizer>>,
     error: Option<String>,
 }
 
@@ -88,6 +89,19 @@ impl Models {
             }
             s = self.changed.wait_timeout(s, Duration::from_millis(250)).unwrap_or_else(|e| e.into_inner()).0;
         }
+    }
+
+    /// Charge le modèle précis. Les fichiers peuvent être effacés dès le retour.
+    pub fn load_precise(&self, dir: &Path) -> Result<()> {
+        if self.slot().precise.is_none() {
+            let model = Arc::new(precise::load(dir, 4)?);
+            self.slot().precise = Some(model);
+        }
+        Ok(())
+    }
+
+    pub fn precise(&self) -> Option<Arc<OfflineRecognizer>> {
+        self.slot().precise.clone()
     }
 
     pub fn release(&self) {

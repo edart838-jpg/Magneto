@@ -47,6 +47,8 @@
     <string name="finishing_text">Transcribing: %1$d%%</string>
     <string name="finishing_voices">Identifying voices: %1$d%%</string>
     <string name="waiting">Transcription pending</string>
+    <string name="finishing_precise">Precise pass: %1$d%%</string>
+    <string name="waiting_precise">Precise pass pending</string>
     <string name="failed">Transcription failed. The sound is intact.</string>
     <string name="broken">Recording interrupted too early</string>
     <string name="retry">Try again</string>

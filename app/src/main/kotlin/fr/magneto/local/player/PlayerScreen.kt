@@ -134,7 +134,7 @@ fun PlayerScreen(id: String, askName: Boolean, onBack: () -> Unit) {
         statusText(r.copy(preview = d.turns.firstOrNull()?.text.orEmpty()), progress)?.let { text ->
             Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(text, Modifier.weight(1f), color = Tone.Mint, fontSize = 14.sp)
-                if (r.status == "error" && progress == null) TextButton(onClick = { RecordService.retry(context, id) }) { Text(stringResource(R.string.retry)) }
+                if ((r.status == "error" || r.status == "refine") && progress == null) TextButton(onClick = { RecordService.retry(context, id) }) { Text(stringResource(R.string.retry)) }
             }
         }
         Summary(d)

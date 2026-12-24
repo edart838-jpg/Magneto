@@ -10,13 +10,23 @@ Tout se passe sur le téléphone : l'app n'a pas la permission d'accéder à Int
 
 Téléphone : Android 10 ou plus, processeur arm64, 8 Go de RAM conseillés.
 
+## Deux applications
+
+| | Advanced Magnétophone | Professional Magnétophone |
+|---|---|---|
+| Texte en direct | Kroko | Kroko |
+| Après l'arrêt | voix | voix, puis relecture complète par Parakeet |
+| Taille de l'APK | environ 300 Mo | environ 950 Mo |
+
+Elles s'installent côte à côte, chacune avec ses propres enregistrements.
+
 ## Fabriquer l'APK
 
 ### Avec GitHub, sans rien installer
 
 1. Créez un dépôt **privé** et envoyez-y ce dossier.
-2. Onglet *Actions* : la tâche « APK » télécharge les modèles, lance les essais et fabrique l'app.
-3. Téléchargez `Advanced-Magnetophone` en bas de la page de la tâche, puis installez l'APK sur le téléphone.
+2. Onglet *Actions* : la tâche « APK » télécharge les modèles, lance les essais et fabrique les deux apps.
+3. Téléchargez `Advanced-Magnetophone` ou `Professional-Magnetophone` en bas de la page de la tâche, puis installez l'APK sur le téléphone.
 
 ### Sur un PC (Linux ou macOS)
 
@@ -25,7 +35,8 @@ Il faut le SDK Android 35, un NDK 27 ou plus, Java 17, Rust 1.97 et `cargo insta
 ```sh
 rustup target add aarch64-linux-android
 export ANDROID_HOME=... ANDROID_NDK_HOME=...
-scripts/build-android.sh        # donne Advanced-Magnetophone.apk, environ 300 Mo
+scripts/build-android.sh        # Advanced-Magnetophone.apk, environ 300 Mo
+scripts/build-android.sh pro    # Professional-Magnetophone.apk, environ 950 Mo
 ```
 
 `MAGNETO_FR=leger scripts/fetch-models.sh` prend le petit modèle français (71 Mo au lieu de 156).

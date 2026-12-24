@@ -19,6 +19,10 @@ enum Call {
     Progress,
     LoadModels { dir: PathBuf, language: String, voices: bool },
     ModelsReady { language: String, voices: bool },
+    LoadPrecise { dir: PathBuf },
+    PreciseReady,
+    TwoPasses { on: bool },
+    Refine { id: String },
     ReleaseModels,
     Recover,
     Process { id: String },
@@ -50,6 +54,13 @@ pub fn call(e: &Engine, request: &str) -> Result<String> {
         Call::Progress => Ok(serde_json::to_value(e.progress())?),
         Call::LoadModels { dir, language, voices } => e.models().load(&dir, &language, voices).and(done),
         Call::ModelsReady { language, voices } => Ok(json!(e.models().has(&language, voices))),
+        Call::LoadPrecise { dir } => e.load_precise(&dir).and(done),
+        Call::PreciseReady => Ok(json!(e.models().precise().is_some())),
+        Call::TwoPasses { on } => {
+            e.set_two_passes(on);
+            done
+        }
+        Call::Refine { id } => e.refine(&id).and(done),
         Call::ReleaseModels => Ok(json!(e.release_models())),
         Call::Recover => Ok(serde_json::to_value(e.recover()?)?),
         Call::Process { id } => e.process(&id).and(done),

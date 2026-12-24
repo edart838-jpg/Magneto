@@ -42,9 +42,10 @@
             android:exported="false"
             android:foregroundServiceType="microphone|dataSync" />
 
+        <!-- Fermé aux autres applications : la lecture reste pilotable depuis l'écran verrouillé et le casque. -->
         <service
             android:name=".player.PlaybackService"
-            android:exported="true"
+            android:exported="false"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="androidx.media3.session.MediaSessionService" />

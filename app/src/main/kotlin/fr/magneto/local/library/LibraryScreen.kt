@@ -161,10 +161,12 @@ fun statusText(r: Recording, progress: Progress?): String? {
     return when {
         r.status == "broken" -> stringResource(R.string.broken)
         progress?.stage == "voices" -> stringResource(R.string.finishing_voices, percent)
+        progress?.stage == "precise" -> stringResource(R.string.finishing_precise, percent)
         progress != null -> stringResource(R.string.finishing_text, percent)
         r.status == "recording" -> stringResource(R.string.recording)
         r.status == "processing" -> stringResource(R.string.waiting)
         r.status == "error" -> stringResource(R.string.failed)
+        r.status == "refine" -> stringResource(R.string.waiting_precise)
         !r.transcribe -> stringResource(R.string.no_text)
         r.preview.isEmpty() && r.voices == 0 -> stringResource(R.string.no_speech)
         else -> null

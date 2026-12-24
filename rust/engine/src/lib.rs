@@ -4,6 +4,7 @@ pub mod api;
 pub mod asr;
 pub mod kroko;
 pub mod models;
+pub mod precise;
 pub mod session;
 pub mod voices;
 

@@ -20,7 +20,7 @@ data class Snapshot(
     val partial: String, val lagMs: Long, val modelReady: Boolean, val error: String?,
 )
 data class Progress(val id: String, val stage: String, val progress: Float)
-data class Pending(val id: String, val language: String, val voices: Boolean)
+data class Pending(val id: String, val language: String, val voices: Boolean, val refine: Boolean)
 data class Analyzer(val id: String, val name: String)
 
 /** Accès typé au moteur. Les appels lisent le disque : à faire hors du fil d'affichage. */
@@ -63,8 +63,14 @@ class Engine(dir: String) {
     fun releaseModels() = call("release_models") as Boolean
 
     fun recover(): List<Pending> = (call("recover") as JSONArray)
-        .objects { Pending(it.getString("id"), it.getString("language"), it.getBoolean("diarize")) }
+        .objects { Pending(it.getString("id"), it.getString("language"), it.getBoolean("diarize"), it.getBoolean("refine")) }
     fun process(id: String) { call("process", "id" to id) }
+
+    /** Seconde passe (application Professional). */
+    fun twoPasses(on: Boolean) { call("two_passes", "on" to on) }
+    fun loadPrecise(dir: String) { call("load_precise", "dir" to dir) }
+    fun preciseReady() = call("precise_ready") as Boolean
+    fun refine(id: String) { call("refine", "id" to id) }
 
     fun list(query: String, trash: Boolean = false): List<Recording> =
         (call("list", "query" to query, "trash" to trash) as JSONArray).objects(::recording)

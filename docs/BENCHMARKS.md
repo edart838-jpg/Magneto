@@ -22,3 +22,19 @@ chevauchent, micro éloigné, accents) donnera de moins bons résultats.
 ## À mesurer sur le téléphone
 
 Retard du texte (affiché dans l'app au-delà de 6 s), batterie sur une heure, chauffe, durée de l'identification des voix.
+
+## Seconde passe (Professional)
+
+Mesuré le 24 décembre 2026 sur le même serveur (2 cœurs), Parakeet TDT 0.6B v3 int8, mêmes phrases de synthèse (113 mots, trois voix).
+
+| Son | Kroko léger seul | Après Parakeet |
+|---|---|---|
+| Propre | 4,4 % | 2,7 % |
+| Bruit fort | 4,4 % | 2,7 % |
+| Salle qui résonne, micro loin | 3,5 % | 2,7 % |
+| Débit rapide | 6,2 % | 4,4 % |
+
+La comparaison est faite avec le Kroko **léger**, pas le 64-L de l'app, et sur des voix de synthèse : l'écart réel sur votre voix reste à mesurer.
+
+Temps de la seconde passe : 0,08 s par seconde de son (5 min 20 s relues en 27 s). Mémoire maximale : 1,4 Go.
+Sur un téléphone : à mesurer.

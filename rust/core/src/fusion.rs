@@ -113,8 +113,8 @@ fn distance(w: &Word, s: &Span) -> u64 {
     s.start_ms.saturating_sub(w.end_ms).max(w.start_ms.saturating_sub(s.end_ms))
 }
 
-/// Locuteur de chaque mot, numéroté par ordre d'apparition.
-pub fn assign(words: &[Word], spans: &[Span]) -> Vec<u32> {
+/// Locuteur de chaque mot, avec les numéros des tours de parole.
+fn assign_raw(words: &[Word], spans: &[Span]) -> Vec<u32> {
     let mut raw: Vec<u32> = words
         .iter()
         .map(|w| {
@@ -130,6 +130,12 @@ pub fn assign(words: &[Word], spans: &[Span]) -> Vec<u32> {
             raw[i] = raw[i - 1];
         }
     }
+    raw
+}
+
+/// Locuteur de chaque mot, numéroté par ordre d'apparition.
+pub fn assign(words: &[Word], spans: &[Span]) -> Vec<u32> {
+    let raw = assign_raw(words, spans);
     let mut order: Vec<u32> = Vec::new();
     raw.iter()
         .map(|s| match order.iter().position(|o| o == s) {
@@ -144,6 +150,17 @@ pub fn assign(words: &[Word], spans: &[Span]) -> Vec<u32> {
 
 pub fn turns(words: Vec<Word>, spans: &[Span]) -> Vec<Turn> {
     let speakers = assign(&words, spans);
+    group(words, speakers)
+}
+
+/// Comme `turns`, sans renuméroter : quand on remplace un texte, les voix déjà
+/// nommées gardent leur numéro.
+pub fn turns_keeping(words: Vec<Word>, spans: &[Span]) -> Vec<Turn> {
+    let speakers = assign_raw(&words, spans);
+    group(words, speakers)
+}
+
+fn group(words: Vec<Word>, speakers: Vec<u32>) -> Vec<Turn> {
     let mut out: Vec<Turn> = Vec::new();
     for (word, speaker) in words.into_iter().zip(speakers) {
         let joins = out.last().is_some_and(|t| {
@@ -208,6 +225,14 @@ mod tests {
         assert_eq!(t.len(), 2);
         assert_eq!((t[0].speaker, t[1].speaker), (0, 1));
         assert_eq!(t[1].text(), "Salut toi.");
+    }
+
+    #[test]
+    fn replacing_text_keeps_voice_numbers() {
+        let words = vec![w("Oui", 1000, 1300)];
+        let spans = [Span { speaker: 0, start_ms: 0, end_ms: 500 }, Span { speaker: 1, start_ms: 900, end_ms: 2000 }];
+        assert_eq!(turns_keeping(words.clone(), &spans)[0].speaker, 1);
+        assert_eq!(turns(words, &spans)[0].speaker, 0);
     }
 
     #[test]

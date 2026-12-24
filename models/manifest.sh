@@ -18,3 +18,7 @@ EMB_SHA=00eddc01af58afef93d870df1138e41711619b4b7c1c505b48106ee003daa833
 # Français léger : sert de son d'essai, et de secours avec MAGNETO_FR=leger.
 FRL_URL=$SHERPA/asr-models/sherpa-onnx-streaming-zipformer-fr-kroko-2025-08-06.tar.bz2
 FRL_SHA=e6ffd3dc43725cd6c8137b05c739f15607d0df946b9b90eb141e10059efca024
+
+# Application Professional : Parakeet TDT 0.6B v3 (NVIDIA, CC BY 4.0), pour la seconde passe.
+PRO_URL=$SHERPA/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8.tar.bz2
+PRO_SHA=a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1

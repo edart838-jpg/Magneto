@@ -17,6 +17,20 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 
+    // Deux applications, installables côte à côte.
+    flavorDimensions += "edition"
+    productFlavors {
+        create("advanced") {
+            dimension = "edition"
+            buildConfigField("boolean", "PRECISE", "false")
+        }
+        create("pro") {
+            dimension = "edition"
+            applicationIdSuffix = ".pro"
+            buildConfigField("boolean", "PRECISE", "true")
+        }
+    }
+
     signingConfigs {
         // Clé personnelle si elle est fournie, sinon la clé de test d'Android.
         val store = System.getenv("MAGNETO_KEYSTORE")
@@ -42,7 +56,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     // Les modèles sont déjà compacts : les laisser tels quels accélère leur lecture.
     androidResources { noCompress += listOf("onnx") }
     lint { disable += "MissingQuantity" }

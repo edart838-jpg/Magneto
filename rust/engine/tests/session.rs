@@ -209,3 +209,67 @@ fn commands_travel_as_json() {
     call(&e, &format!(r#"{{"do":"export","id":"a","format":"txt","path":{:?}}}"#, out.to_str().unwrap())).unwrap();
     assert!(std::fs::read_to_string(out).unwrap().starts_with("Note"));
 }
+
+/// `MAGNETO_PRECIS=<dossier Parakeet>` en plus des deux autres variables.
+#[test]
+fn second_pass_replaces_the_text_and_keeps_the_voices() {
+    let (Some((models, pcm)), Some(precise)) = (ai(), std::env::var_os("MAGNETO_PRECIS")) else { return };
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let e = Engine::open(dir.path()).unwrap();
+        e.set_two_passes(true);
+        e.models().load(&models, "fr", true).unwrap();
+        e.start(&options("a", "wav", true)).unwrap();
+        e.push_pcm(&pcm).unwrap();
+        e.stop().unwrap();
+        wait_done(&e);
+        assert_eq!(e.store().recording("a").unwrap().status, "refine");
+        assert!(e.store().sidecar("a").exists());
+        e.store().rename_speaker("a", 1, "Karim").unwrap();
+    }
+    // L'app est fermée entre les deux passes : rien n'est oublié.
+    let e = Engine::open(dir.path()).unwrap();
+    let todo = e.recover().unwrap();
+    assert_eq!((todo.len(), todo[0].refine), (1, true));
+    assert!(e.refine("a").is_err(), "modèle précis pas encore chargé");
+    e.models().load_precise(Path::new(&precise)).unwrap();
+    // Une dictée en cours, même en pause, passe avant la relecture.
+    e.start(&options("b", "wav", false)).unwrap();
+    e.pause().unwrap();
+    e.refine("a").unwrap();
+    std::thread::sleep(Duration::from_secs(8));
+    assert_eq!(e.store().recording("a").unwrap().status, "refine");
+    e.stop().unwrap();
+    wait_done_jobs(&e);
+    let d = e.store().detail("a").unwrap();
+    assert_eq!((d.recording.status.as_str(), d.speakers.len()), ("ready", 3));
+    assert_eq!(d.speakers[1], "Karim");
+    let text = d.turns.iter().map(|t| t.text.to_lowercase()).collect::<Vec<_>>().join(" ");
+    assert!(text.contains("bonjour à tous") && text.contains("semaine prochaine"), "{text}");
+    assert!(!e.store().sidecar("a").exists());
+    assert!(e.recover().unwrap().is_empty());
+}
+
+fn wait_done_jobs(e: &Engine) {
+    let t = Instant::now();
+    while !e.progress().is_empty() {
+        assert!(t.elapsed() < Duration::from_secs(300), "trop long");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn a_pending_second_pass_survives_without_the_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = Engine::open(dir.path()).unwrap();
+    e.start(&options("a", "wav", false)).unwrap();
+    e.push_pcm(&tone(200)).unwrap();
+    e.stop().unwrap();
+    std::fs::write(e.store().sidecar("a"), [0u8; 6400]).unwrap();
+    call(&e, r#"{"do":"two_passes","on":true}"#).unwrap();
+    e.store().set_status("a", "refine").unwrap();
+    assert!(call(&e, r#"{"do":"recover"}"#).unwrap().contains(r#""refine":true"#));
+    assert!(call(&e, r#"{"do":"refine","id":"a"}"#).is_err());
+    assert!(call(&e, r#"{"do":"load_precise","dir":"/absent"}"#).is_err());
+    assert_eq!(e.store().recording("a").unwrap().status, "refine");
+}

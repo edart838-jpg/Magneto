@@ -8,6 +8,8 @@ import java.io.File
  * effacés : le téléphone ne les stocke pas en double.
  */
 class ModelFiles(private val context: Context, private val engine: Engine) {
+    companion object { const val PRECISE_DIR = "models-precise" }
+
     @Synchronized
     fun load(language: String, voices: Boolean) {
         if (engine.modelsReady(language, voices)) return
@@ -17,6 +19,21 @@ class ModelFiles(private val context: Context, private val engine: Engine) {
             copy(language, File(dir, language))
             if (voices) copy("voices", File(dir, "voices"))
             engine.loadModels(dir.path, language, voices)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private val preciseLock = Any()
+
+    /** Verrou à part : charger ce gros modèle ne doit pas retarder une nouvelle dictée. */
+    fun loadPrecise() = synchronized(preciseLock) {
+        if (engine.preciseReady()) return@synchronized
+        val dir = File(context.cacheDir, PRECISE_DIR)
+        try {
+            dir.deleteRecursively()
+            copy("parakeet", dir)
+            engine.loadPrecise(dir.path)
         } finally {
             dir.deleteRecursively()
         }

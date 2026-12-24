@@ -17,6 +17,7 @@ import fr.magneto.local.MainActivity
 import fr.magneto.local.R
 import fr.magneto.local.app
 import fr.magneto.local.engine.Line
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +37,7 @@ class RecordService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /** Les commandes passent une par une. */
     private val commands = Mutex()
-    private var mic: MicSource? = null
+    @Volatile private var mic: MicSource? = null
     private var ticker: Job? = null
     private var finisher: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -143,25 +144,54 @@ class RecordService : Service() {
 
     /** Termine les textes, puis rend la mémoire et arrête le service. */
     private fun finishLater() {
-        if (mic != null || finisher?.isActive == true) return
+        if (mic != null) return
+        // Le micro est fermé : la notification devient celle d'un simple traitement.
+        runCatching { foreground(ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) }
+        if (finisher?.isActive == true) return
         keepAwake()
         finisher = scope.launch(Dispatchers.IO) {
             try {
                 do {
                     follow()
                     // Un essai par enregistrement : une erreur ne tourne pas en boucle.
-                    val pending = app.engine.recover().filter { tried.add(it.id) }
+                    // Les premiers textes d'abord, les relectures précises ensuite.
+                    val pending = app.engine.recover().filter { tried.add(key(it.id, it.refine)) }.sortedBy { it.refine }
                     for (p in pending) {
-                        app.models.load(p.language, p.voices)
-                        app.engine.process(p.id)
-                        follow()
+                        // Un échec (mémoire, fichier abîmé) ne bloque pas les suivants.
+                        try {
+                            if (p.refine) {
+                                // Le gros modèle n'est pas chargé pendant une dictée.
+                                while (mic != null) delay(1_000)
+                                app.models.loadPrecise()
+                                app.engine.refine(p.id)
+                            } else {
+                                app.models.load(p.language, p.voices)
+                                app.engine.process(p.id)
+                            }
+                            app.libraryChanged()
+                            follow()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.e("Magneto", "transcription de ${p.id}", e)
+                        }
                     }
                 } while (pending.isNotEmpty())
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e("Magneto", "fin de transcription", e)
             }
             commands.withLock {
-                if (mic == null) withContext(Dispatchers.Main) { quit() }
+                if (mic != null) return@withLock
+                // Une dictée arrêtée pendant qu'on terminait laisse peut-être du travail.
+                val left = runCatching { app.engine.recover().any { key(it.id, it.refine) !in tried } }.getOrDefault(false)
+                if (left) {
+                    finisher = null
+                    finishLater()
+                } else {
+                    withContext(Dispatchers.Main) { quit() }
+                }
             }
         }
     }
@@ -243,6 +273,13 @@ class RecordService : Service() {
         return Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_note), getString(label), intent).build()
     }
 
+    /** Android 15 limite la durée des traitements : on s'arrête proprement, la suite se fera plus tard. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        if (mic != null) return
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onDestroy() {
         // Android peut arrêter le service : le son est déjà sur le disque et sera réparé au besoin.
         mic?.let { m ->
@@ -276,8 +313,11 @@ class RecordService : Service() {
             // Refusé par Android si l'app vient de passer en arrière-plan : ce sera pour le prochain lancement.
             runCatching { ContextCompat.startForegroundService(context, intent(context, FINISH)) }
         }
+        private fun key(id: String, refine: Boolean) = "$id/$refine"
+
         fun retry(context: Context, id: String) {
-            tried.remove(id)
+            tried.remove(key(id, false))
+            tried.remove(key(id, true))
             finishPending(context)
         }
     }

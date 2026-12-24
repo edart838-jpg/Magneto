@@ -3,6 +3,7 @@
 | Composant | Auteur | Licence |
 |---|---|---|
 | Kroko (français 64-L, anglais) | Banafo | CC BY-SA |
+| Parakeet TDT 0.6B v3 (Professional) | NVIDIA | CC BY 4.0 |
 | pyannote segmentation 3.0 | CNRS, Hervé Bredin | MIT |
 | CAM++ (VoxCeleb) | WeSpeaker | CC BY 4.0 |
 | sherpa-onnx | k2-fsa | Apache 2.0 |

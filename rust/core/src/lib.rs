@@ -6,6 +6,7 @@ pub mod audio;
 pub mod export;
 pub mod fusion;
 pub mod m4a;
+pub mod segment;
 pub mod state;
 pub mod store;
 

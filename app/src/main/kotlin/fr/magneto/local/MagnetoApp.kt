@@ -17,7 +17,9 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 class MagnetoApp : Application() {
-    val engine by lazy { Engine(File(filesDir, "magneto").apply { mkdirs() }.path) }
+    val engine by lazy {
+        Engine(File(filesDir, "magneto").apply { mkdirs() }.path).also { it.twoPasses(BuildConfig.PRECISE) }
+    }
     val models by lazy { ModelFiles(this, engine) }
     val settings by lazy { Settings(this) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -35,6 +37,8 @@ class MagnetoApp : Application() {
     /** Remet en état ce qu'un arrêt brutal a laissé, puis finit les textes en attente. */
     fun recover() = background {
         File(cacheDir, "export").deleteRecursively()
+        // Copie laissée par un arrêt brutal pendant le chargement.
+        File(cacheDir, ModelFiles.PRECISE_DIR).deleteRecursively()
         engine.purgeOld()
         val pending = engine.recover()
         libraryChanged()

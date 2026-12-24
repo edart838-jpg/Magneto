@@ -47,6 +47,8 @@
     <string name="finishing_text">Transcription : %1$d %%</string>
     <string name="finishing_voices">Identification des voix : %1$d %%</string>
     <string name="waiting">Transcription en attente</string>
+    <string name="finishing_precise">Relecture précise : %1$d %%</string>
+    <string name="waiting_precise">Relecture précise en attente</string>
     <string name="failed">La transcription n\'a pas abouti. Le son est intact.</string>
     <string name="broken">Enregistrement interrompu trop tôt</string>
     <string name="retry">Réessayer</string>

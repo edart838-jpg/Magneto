@@ -37,4 +37,11 @@ else
   get "$FR_URL" "$FR_SHA" kroko-fr-64-L.data
   cargo run -q --release --manifest-path rust/Cargo.toml -p magneto-cli -- deballer "$CACHE/kroko-fr-64-L.data" "$PACK/fr"
 fi
+if [ "${1:-}" = pro ]; then
+  get "$PRO_URL" "$PRO_SHA" parakeet.tar.bz2
+  untar parakeet.tar.bz2 parakeet
+  rm -rf models/precise; mkdir -p models/precise/parakeet
+  cp "$CACHE"/parakeet/{encoder,decoder,joiner}.int8.onnx "$CACHE/parakeet/tokens.txt" models/precise/parakeet/
+  du -sh models/precise/parakeet
+fi
 du -sh "$PACK"/*

@@ -7,13 +7,15 @@
 
 use crate::asr::Transcriber;
 use crate::models::Models;
+use crate::precise;
 use crate::voices::{Clusters, SAME_VOICE_SHORT};
 use anyhow::{bail, ensure, Context, Result};
 use magneto_core::analysis::{self, Analysis, Registry};
 use magneto_core::audio::{pcm_bytes, repair_wav, AudioWriter, Decimator, Format, PeakMeter};
-use magneto_core::fusion::{append, turns, Phrase, Span, Word};
+use magneto_core::fusion::{append, turns, turns_keeping, Phrase, Span, Word};
 use magneto_core::state::{Command, State};
 use magneto_core::store::{Recording, Store};
+use magneto_core::segment::{next_cut, MAX_SEGMENT};
 use magneto_core::{m4a, MODEL_RATE};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
@@ -58,6 +60,8 @@ struct Live {
     read: u64,
     /// `None` tant que la transcription n'est pas finie.
     voices: Option<f32>,
+    /// Avancement de la seconde passe.
+    precise: Option<f32>,
     error: Option<String>,
     finished: bool,
 }
@@ -67,6 +71,8 @@ struct Job {
     id: String,
     language: String,
     diarize: bool,
+    /// Seconde passe avec le modèle précis, sur un texte déjà enregistré.
+    refine: bool,
     /// Échantillons 16 kHz disponibles, et fin du son.
     written: Mutex<(u64, bool)>,
     more: Condvar,
@@ -74,11 +80,12 @@ struct Job {
 }
 
 impl Job {
-    fn new(r: &Recording, written: u64, done: bool) -> Arc<Self> {
+    fn new(r: &Recording, written: u64, done: bool, refine: bool) -> Arc<Self> {
         Arc::new(Self {
             id: r.id.clone(),
             language: r.language.clone(),
             diarize: r.diarize,
+            refine,
             written: Mutex::new((written, done)),
             more: Condvar::new(),
             live: Mutex::default(),
@@ -126,6 +133,8 @@ struct Inner {
     jobs: Mutex<Vec<Arc<Job>>>,
     analyzers: Mutex<Registry>,
     cancel_analysis: AtomicBool,
+    /// Vrai dans l'app Pro : chaque transcription attend ensuite sa seconde passe.
+    two_passes: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -159,6 +168,8 @@ pub struct Pending {
     pub id: String,
     pub language: String,
     pub diarize: bool,
+    /// Il ne reste que la seconde passe.
+    pub refine: bool,
 }
 
 impl Engine {
@@ -170,6 +181,7 @@ impl Engine {
             jobs: Mutex::default(),
             analyzers: Mutex::default(),
             cancel_analysis: AtomicBool::new(false),
+            two_passes: AtomicBool::new(false),
         })))
     }
 
@@ -202,7 +214,7 @@ impl Engine {
         let writer = AudioWriter::create(&store.path(&recording.file), format, o.rate)?;
         let sidecar = o.transcribe.then(|| File::create(store.sidecar(&o.id))).transpose()?;
         store.create(&recording)?;
-        let job = o.transcribe.then(|| Job::new(&recording, 0, false));
+        let job = o.transcribe.then(|| Job::new(&recording, 0, false, false));
         if let Some(job) = &job {
             self.0.models.clear_error();
             self.spawn(job.clone())?;
@@ -357,9 +369,10 @@ impl Engine {
             .map(|job| {
                 let written = lock(&job.written).0.max(1);
                 let live = lock(&job.live);
-                let (stage, progress) = match live.voices {
-                    Some(p) => ("voices", p),
-                    None => ("text", live.read as f32 / written as f32),
+                let (stage, progress) = match (live.precise, live.voices) {
+                    (Some(p), _) => ("precise", p),
+                    (None, Some(p)) => ("voices", p),
+                    (None, None) => ("text", live.read as f32 / written as f32),
                 };
                 Progress { id: job.id.clone(), stage, progress }
             })
@@ -383,13 +396,14 @@ impl Engine {
             }
         }
         let mut out = Vec::new();
-        for status in ["processing", "error"] {
+        for status in ["processing", "error", "refine"] {
             for r in store.with_status(status)? {
                 if busy.contains(&r.id) || r.deleted_ms.is_some() {
                     continue;
                 }
                 if store.sidecar(&r.id).exists() {
-                    out.push(Pending { id: r.id, language: r.language, diarize: r.diarize });
+                    let refine = status == "refine";
+                    out.push(Pending { id: r.id, language: r.language, diarize: r.diarize, refine });
                 } else {
                     store.set_status(&r.id, "ready")?;
                 }
@@ -438,7 +452,37 @@ impl Engine {
         let r = self.0.store.recording(id)?;
         let samples = std::fs::metadata(self.0.store.sidecar(id)).context("copie de travail absente")?.len() / 2;
         self.0.models.clear_error();
-        self.spawn(Job::new(&r, samples, true))
+        self.spawn(Job::new(&r, samples, true, false))
+    }
+
+    /// Active la seconde passe pour les transcriptions à venir.
+    pub fn set_two_passes(&self, on: bool) {
+        self.0.two_passes.store(on, Ordering::Relaxed);
+    }
+
+    /// Charge le modèle précis. Il est gros : si rien ne tourne, on rend d'abord
+    /// la mémoire des modèles du direct.
+    pub fn load_precise(&self, dir: &Path) -> Result<()> {
+        if lock(&self.0.jobs).is_empty() && !self.recording_now() {
+            self.0.models.release();
+        }
+        self.0.models.load_precise(dir)
+    }
+
+    fn recording_now(&self) -> bool {
+        self.session().is_ok_and(|s| lock(&s.mic).state.stage() == 1)
+    }
+
+    /// Seconde passe. Le modèle précis doit être chargé ([`Models::load_precise`]).
+    pub fn refine(&self, id: &str) -> Result<()> {
+        if lock(&self.0.jobs).iter().any(|j| j.id == id) {
+            return Ok(());
+        }
+        let r = self.0.store.recording(id)?;
+        ensure!(r.status == "refine", "aucune seconde passe en attente");
+        ensure!(self.0.models.precise().is_some(), "le modèle précis n'est pas chargé");
+        let samples = std::fs::metadata(self.0.store.sidecar(id)).context("copie de travail absente")?.len() / 2;
+        self.spawn(Job::new(&r, samples, true, true))
     }
 
     fn spawn(&self, job: Arc<Job>) -> Result<()> {
@@ -446,7 +490,9 @@ impl Engine {
         let engine = self.clone();
         let run = job.clone();
         let started = thread::Builder::new().name("transcription".into()).spawn(move || {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine.run(&run)))
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                if run.refine { engine.run_precise(&run) } else { engine.run(&run) }
+            }))
                 .unwrap_or_else(|_| Err(anyhow::anyhow!("la transcription s'est arrêtée brutalement")));
             let mut live = lock(&run.live);
             live.partial.clear();
@@ -455,7 +501,8 @@ impl Engine {
                 live.error = Some(format!("{e:#}"));
                 // La copie de travail est gardée : un nouvel essai est possible.
                 let done = lock(&run.written).1;
-                if done {
+                // Une seconde passe ratée laisse l'enregistrement en attente, avec son premier texte.
+                if done && !run.refine {
                     let _ = engine.0.store.set_status(&run.id, "error");
                 }
             }
@@ -530,6 +577,47 @@ impl Engine {
             if !precise.is_empty() {
                 store.replace_turns(&job.id, &turns(words, &precise))?;
             }
+        }
+        if self.0.two_passes.load(Ordering::Relaxed) {
+            // La copie 16 kHz est gardée pour la seconde passe.
+            store.set_status(&job.id, "refine")?;
+        } else {
+            store.set_status(&job.id, "ready")?;
+            std::fs::remove_file(store.sidecar(&job.id))?;
+        }
+        Ok(())
+    }
+
+    /// Relit tout le son avec le modèle précis, puis remplace le texte d'un coup.
+    fn run_precise(&self, job: &Job) -> Result<()> {
+        let store = &self.0.store;
+        let recognizer = self.0.models.precise().context("le modèle précis n'est pas chargé")?;
+        let mut file = File::open(store.sidecar(&job.id))?;
+        let total = lock(&job.written).0;
+        lock(&job.live).precise = Some(0.0);
+        let mut words: Vec<Word> = Vec::new();
+        let mut at = 0u64;
+        while at < total {
+            // La dictée en cours, pause comprise, passe d'abord.
+            while self.recording_now() {
+                thread::sleep(std::time::Duration::from_millis(500));
+            }
+            // Un échantillon de plus que le maximum dit à `next_cut` qu'il faut couper.
+            let n = ((total - at) as usize).min(MAX_SEGMENT + 1);
+            let sound = read_i16(&mut file, at, n)?;
+            let cut = next_cut(&sound);
+            let phrase = precise::transcribe(&recognizer, &to_f32(&sound[..cut]), at / PER_MS)?;
+            append(&mut words, phrase);
+            at += cut as u64;
+            lock(&job.live).precise = Some(at as f32 / total as f32);
+        }
+        // Les voix trouvées à la première passe sont gardées, avec leurs numéros.
+        let spans: Vec<Span> = store.detail(&job.id)?.turns.iter()
+            .map(|t| Span { speaker: t.turn.speaker, start_ms: t.turn.start_ms, end_ms: t.turn.end_ms })
+            .collect();
+        // Un modèle qui ne rend rien n'efface pas un texte existant.
+        if !words.is_empty() {
+            store.replace_turns(&job.id, &turns_keeping(words, &spans))?;
         }
         store.set_status(&job.id, "ready")?;
         std::fs::remove_file(store.sidecar(&job.id))?;

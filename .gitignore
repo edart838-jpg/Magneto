@@ -11,3 +11,5 @@
 *.jks
 *.apk
 .idea/
+/models/precise/
+/app/src/pro/assets/
