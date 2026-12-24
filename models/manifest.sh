@@ -2,10 +2,8 @@
 SHERPA=https://github.com/k2-fsa/sherpa-onnx/releases/download
 
 # Français : Kroko 64-L, à la source (Banafo, CC BY-SA).
-# L'empreinte est vide car le fichier n'a pas pu être téléchargé au moment d'écrire ce
-# projet : le script l'affiche, il suffit de la recopier ici pour la figer.
 FR_URL=https://huggingface.co/Banafo/Kroko-ASR/resolve/main/Kroko-FR-Community-64-L-Streaming-001.data
-FR_SHA=
+FR_SHA=1af97abc84f28c6765e50d62307d1ac477b50e7fc2e62d6704d6288e7c863d80
 
 # Anglais : Kroko léger (Banafo, CC BY-SA), préparé par sherpa-onnx.
 EN_URL=$SHERPA/asr-models/sherpa-onnx-streaming-zipformer-en-kroko-2025-08-06.tar.bz2
