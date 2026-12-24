@@ -1,0 +1,16 @@
+[package]
+name = "magneto-ffi"
+description = "Pont JNI entre l'app Android et le moteur"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "magneto"
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow.workspace = true
+jni = "0.21"
+magneto-engine.workspace = true

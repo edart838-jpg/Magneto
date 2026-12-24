@@ -1,0 +1,13 @@
+/models/pack/
+/models/cache/
+/rust/target/
+/app/build/
+/app/src/main/assets/models/
+/app/src/main/jniLibs/
+/build/
+/.gradle/
+/.kotlin/
+/local.properties
+*.jks
+*.apk
+.idea/

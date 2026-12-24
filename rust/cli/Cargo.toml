@@ -1,0 +1,17 @@
+[package]
+name = "magneto-cli"
+description = "Essais du moteur sur PC"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "magneto"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+magneto-core.workspace = true
+magneto-engine.workspace = true

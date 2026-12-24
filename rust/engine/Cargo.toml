@@ -1,0 +1,23 @@
+[package]
+name = "magneto-engine"
+description = "Enregistrement, transcription et voix, avec sherpa-onnx"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+magneto-core.workspace = true
+sherpa-onnx.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+sherpa-onnx = { workspace = true, features = ["shared"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+sherpa-onnx = { workspace = true, features = ["static"] }
+
+[dev-dependencies]
+tempfile = "3"
